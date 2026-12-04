@@ -20,15 +20,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Create the signing key once and keep it in the repo
+      - name: Create the signing key once
+        env:
+          KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
+          if [ -z "$KEY_PASS" ]; then
+            echo "Add the KEY_PASS secret in Settings, Secrets and variables, Actions."
+            exit 1
+          fi
           if [ ! -f release.keystore ]; then
-            keytool -genkeypair -keystore release.keystore -storepass albionrefine -keypass albionrefine -alias albion -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Albion Refine"
+            keytool -genkeypair -keystore release.keystore -storepass "$KEY_PASS" -keypass "$KEY_PASS" -alias albion -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Albion Refine"
             git config user.name "github-actions"
             git config user.email "github-actions@users.noreply.github.com"
             git add release.keystore
             git commit -m "Add signing key"
             git push
+          fi
+          if ! keytool -list -keystore release.keystore -storepass "$KEY_PASS" > /dev/null 2>&1; then
+            echo "release.keystore does not match KEY_PASS. Delete release.keystore from the repo and run again."
+            exit 1
           fi
       - name: Create Android project around the HTML file
         run: |
@@ -81,9 +91,9 @@ jobs:
             signingConfigs {
               release {
                 storeFile file('../release.keystore')
-                storePassword 'albionrefine'
+                storePassword System.getenv('KEY_PASS')
                 keyAlias 'albion'
-                keyPassword 'albionrefine'
+                keyPassword System.getenv('KEY_PASS')
               }
             }
             buildTypes {
@@ -131,6 +141,8 @@ jobs:
           }
           EOF
       - name: Build the signed APK
+        env:
+          KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
           gradle assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk AlbionRefine-v1.${{ github.run_number }}.apk
@@ -138,3 +150,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v1.${{ github.run_number }}" "AlbionRefine-v1.${{ github.run_number }}.apk" --title "Albion Refine v1.${{ github.run_number }}" --notes "Signed APK, build ${{ github.run_number }}."
+        
