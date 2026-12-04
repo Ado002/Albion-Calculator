@@ -47,7 +47,7 @@ details p{color:var(--mu);font-size:12px;margin:8px 0}
 <div class="ctl">
   <label>Silver to spend<input id="cap" type="number" inputmode="numeric" min="0" step="1000" placeholder="e.g. 500000"></label>
   <label>Newest prices only<select id="age"><option value="0.0833">Under 5 minutes</option><option value="0.25">Under 15 minutes</option><option value="0.5">Under 30 minutes</option><option value="1">Under 1 hour</option><option value="3" selected>Under 3 hours</option><option value="6">Under 6 hours</option><option value="24">Under 24 hours</option><option value="0">Any age</option></select></label>
-  <label>Auto-refresh<select id="auto"><option value="0">Off</option><option value="2">Every 2 min</option><option value="5" selected>Every 5 min</option><option value="10">Every 10 min</option></select></label>
+  <label>Auto-refresh<select id="auto"><option value="0">Off</option><option value="2">Every 2 min</option><option value="5">Every 5 min</option><option value="10" selected>Every 10 min</option><option value="15">Every 15 min</option></select></label>
   <label>Tiers from<select id="t1"><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
   <label>Tiers to<select id="t2"><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option selected>8</option></select></label>
   <label>Sort by<select id="sort"><option value="total">Total profit</option><option value="each">Profit each</option><option value="roi">Return on cost</option></select></label>
@@ -80,7 +80,7 @@ const RES={
 };
 const NEED={3:2,4:2,5:3,6:4,7:5,8:5};
 const CITIES=['Caerleon','Bridgewatch','Martlock','Lymhurst','Fort Sterling','Thetford','Brecilien'];
-let rows=[],hist=null,histErr=false,mode='refine',bm=null,bmBusy=false;
+let rows=[],hist=null,histErr=false,mode='refine',bm=null,bmBusy=false,histAt=0;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Math.round(n).toLocaleString();
@@ -143,7 +143,7 @@ function ids(){
   return a;
 }
 
-async function load(){
+async function load(auto){
   $('st').textContent='Loading prices…';
   try{
     const u='https://'+$('srv').value+'.albion-online-data.com/api/v2/stats/prices/'+ids().join(',')+'?locations='+encodeURIComponent(CITIES.join(','));
@@ -151,9 +151,9 @@ async function load(){
     if(!r.ok)throw new Error('HTTP '+r.status);
     rows=await r.json();
     $('lu').innerHTML='Prices loaded <span class="age" data-ts="'+Date.now()+'">0s</span> ago (at '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+').';
-    hist=null;histErr=false;bm=null;
-    render();
-    loadHist();
+    bm=null;
+    if(auto&&hist&&Date.now()-histAt<18e5){render();}
+    else{hist=null;histErr=false;render();loadHist();}
   }catch(e){
     rows=[];
     $('out').innerHTML='';
@@ -202,7 +202,7 @@ async function loadHist(){
     const h={};
     for(const k in m)h[k]=Object.keys(m[k]).sort().map(t=>({t:t,c:m[k][t].c,p:m[k][t].pc/m[k][t].c}));
     if($('srv').value!==srv)return;
-    hist=h;
+    hist=h;histAt=Date.now();
   }catch(e){
     if($('srv').value!==srv)return;
     hist=null;histErr=true;
@@ -421,14 +421,14 @@ function setMode(){
 }
 document.querySelectorAll('#tabs button').forEach(b=>{b.onclick=()=>{mode=b.dataset.m;setMode();if(rows.length)render();};});
 
-$('go').onclick=load;
-$('srv').onchange=load;
-$('ench').onchange=load;
+$('go').onclick=()=>load();
+$('srv').onchange=()=>load();
+$('ench').onchange=()=>load();
 let timer=null;
 function setAuto(){
   clearInterval(timer);
   const m=+$('auto').value;
-  if(m>0)timer=setInterval(()=>{if(!document.hidden)load();},m*60000);
+  if(m>0)timer=setInterval(()=>{if(!document.hidden)load(true);},m*60000);
 }
 $('auto').onchange=setAuto;
 ['cap','days','city','res','buy','sell','tax','fee','chd','foc','safe','t1','t2','sort','age'].forEach(i=>$(i).addEventListener('input',()=>{if(rows.length)render();}));
