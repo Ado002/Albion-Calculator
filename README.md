@@ -25,7 +25,7 @@ New versions install over the old one.
 
 `albion-calc.html` is the whole app. A GitHub Actions workflow (`.github/workflows/build.yaml`) wraps it in a small Android WebView app, signs it with the key stored in `release.keystore`, and publishes the APK as a release. Pushing a change to the HTML file starts a new build.
 
-To change the app, edit `albion-refining.html` and commit.
+To change the app, edit `albion-calc.html` and commit.
 
 ## Good to know
 
