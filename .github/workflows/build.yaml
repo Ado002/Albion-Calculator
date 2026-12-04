@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,6 +17,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Create the signing key once and keep it in the repo
+        run: |
+          if [ ! -f release.keystore ]; then
+            keytool -genkeypair -keystore release.keystore -storepass albionrefine -keypass albionrefine -alias albion -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Albion Refine"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add release.keystore
+            git commit -m "Add signing key"
+            git push
+          fi
       - name: Create Android project around the HTML file
         run: |
           mkdir -p app/src/main/java/com/albion/refine app/src/main/assets
@@ -56,12 +68,26 @@ jobs:
               applicationId 'com.albion.refine'
               minSdk 24
               targetSdk 34
-              versionCode 1
-              versionName '1.0'
+              versionCode ${{ github.run_number }}
+              versionName '1.${{ github.run_number }}'
             }
             compileOptions {
               sourceCompatibility JavaVersion.VERSION_17
               targetCompatibility JavaVersion.VERSION_17
+            }
+            signingConfigs {
+              release {
+                storeFile file('../release.keystore')
+                storePassword 'albionrefine'
+                keyAlias 'albion'
+                keyPassword 'albionrefine'
+              }
+            }
+            buildTypes {
+              release {
+                signingConfig signingConfigs.release
+                minifyEnabled false
+              }
             }
           }
           EOF
@@ -101,10 +127,11 @@ jobs:
             }
           }
           EOF
-      - name: Build the APK
-        run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: albion-refine-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          
+      - name: Build the signed APK
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk AlbionRefine-v1.${{ github.run_number }}.apk
+      - name: Publish a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.${{ github.run_number }}" "AlbionRefine-v1.${{ github.run_number }}.apk" --title "Albion Refine v1.${{ github.run_number }}" --notes "Signed APK, build ${{ github.run_number }}."
